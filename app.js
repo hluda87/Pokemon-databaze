@@ -550,9 +550,20 @@ function compareForPokemon(p, ivs, cap) {
   return { list: list, results: results };
 }
 
+// Hodnocení fáze v lize: fáze je v lize hodnocena jen tehdy, když má
+// záznam v žebříčku PvPoke pro danou ligu (stejný zdroj jako hvězdičkové
+// hodnocení na kartě). Shadow fáze se hledá i pod základním speciesId.
+function isRatedInLeague(entry, league) {
+  var map = rankings[league.key];
+  if (!map) return false;
+  return !!(map[entry.speciesId] || map[entry.speciesId.replace(/_shadow$/, '')]);
+}
+
 // ---------- Porovnání jedinců napříč vývojovými fázemi a ligami ----------
 // Pro jednoho jedince (dané IV) a seznam fází vývojové řady spočítá do
-// matice fáze × liga: pořadí IV kombinace, level a CP. „Nejlepší využití"
+// matice fáze × liga: pořadí IV kombinace, level a CP — ale jen pro
+// kombinace, kde je fáze v dané lize hodnocena (viz isRatedInLeague);
+// nehodnocené buňky jsou null a vůbec se nevykazují. „Nejlepší využití"
 // je buňka s nejvyšším percentilem (podíl kombinací, které jedinec v dané
 // fázi a lize předčí); při shodě rozhoduje vyšší fáze, pak vyšší liga.
 // Percentil se v aplikaci jen zobrazuje u verdiktu, pořadí v buňkách je
@@ -560,6 +571,7 @@ function compareForPokemon(p, ivs, cap) {
 function specimenMatrix(entries, iv) {
   var rows = entries.map(function (entry, si) {
     var cells = LEAGUES.map(function (league) {
+      if (!isRatedInLeague(entry, league)) return null;
       var list = rankedListFor(entry, league.cap);
       var r = rankFromList(list, entry.baseStats, iv, league.cap);
       return {
@@ -573,7 +585,7 @@ function specimenMatrix(entries, iv) {
   var best = null;
   rows.forEach(function (row) {
     row.cells.forEach(function (c) {
-      if (!c.mine) return;
+      if (!c || !c.mine) return;
       if (!best || c.pct > best.pct + 1e-9 ||
           (Math.abs(c.pct - best.pct) <= 1e-9 &&
             (c.stageIndex > best.stageIndex ||
@@ -1695,6 +1707,11 @@ function runSpecCalc() {
 
 function renderSpecResults(specimens, out) {
   var entries = specEntries.map(function (r) { return r.entry; });
+  var anyRankings = LEAGUES.some(function (l) { return rankings[l.key]; });
+  if (!anyRankings) {
+    out.innerHTML = '<p>Žebříčky lig se nepodařilo načíst, porovnání není k dispozici.</p>';
+    return;
+  }
   var mats = specimens.map(function (s) {
     return { n: s.n, iv: s.iv, m: specimenMatrix(entries, s.iv) };
   });
@@ -1713,6 +1730,8 @@ function renderSpecResults(specimens, out) {
       html += '<p>Nejlepší využití: <strong>' + esc(b.entry.speciesName) + '</strong> · ' + b.league.label +
         ' — pořadí <strong>#' + b.rank + '</strong> ze ' + b.total.toLocaleString('cs-CZ') +
         ' · CP ' + b.mine.cp + ' · level ' + String(b.mine.level).replace('.', ',') + '</p>';
+    } else {
+      html += '<p>Žádná vývojová fáze není v žádné lize hodnocena.</p>';
     }
     html += '</div>';
   });
@@ -1726,9 +1745,11 @@ function renderSpecResults(specimens, out) {
     html += '<tr class="spec-group"><td colspan="' + (LEAGUES.length + 1) + '">Jedinec ' + x.n +
       ' — IV ' + x.iv.join('/') + '</td></tr>';
     x.m.rows.forEach(function (row) {
+      if (!row.cells.some(function (c) { return !!c; })) return;
       html += '<tr><td>' + monImg(row.entry, 'sprite', isShadowMon(row.entry) ? 'shadow-fx' : '', '') + ' ' +
         esc(row.entry.speciesName) + '</td>';
       row.cells.forEach(function (c) {
+        if (!c) { html += '<td></td>'; return; }
         if (!c.mine) {
           html += '<td><span class="muted">nevejde se</span></td>';
           return;
@@ -1742,7 +1763,9 @@ function renderSpecResults(specimens, out) {
   });
   html += '</table></div>' +
     '<p class="muted">Pořadí je umístění IV kombinace jedince mezi všemi kombinacemi dané fáze a ligy ' +
-    '(počítáno podle součinu statistik, stejně jako v IV kalkulačce). Zeleně je u každého jedince jeho nejlepší využití.</p>';
+    '(počítáno podle součinu statistik, stejně jako v IV kalkulačce). Zeleně je u každého jedince jeho nejlepší využití. ' +
+    'Zobrazují se jen fáze hodnocené v dané lize (podle žebříčku PvPoke, stejně jako hvězdičky na kartě); ' +
+    'nehodnocené fáze se nevykazují.</p>';
   out.innerHTML = html;
 }
 
@@ -1905,5 +1928,5 @@ if (typeof document !== 'undefined') {
 }
 
 if (typeof module !== 'undefined' && module.exports) {
-  module.exports = { CPM: CPM, cpFor: cpFor, productFor: productFor, bestLevel: bestLevel, rankAllIVs: rankAllIVs, rankOfIV: rankOfIV, compareIVs: compareIVs, compareForPokemon: compareForPokemon, rankedListFor: rankedListFor, specimenMatrix: specimenMatrix, resolveStageEntries: resolveStageEntries, COMPARE_LIMIT: COMPARE_LIMIT, buildPveMap: buildPveMap, pveLookup: pveLookup, bestRaidSet: bestRaidSet, computeRaidMax: computeRaidMax, raidBlockHtml: raidBlockHtml, starsInfo: starsInfo, _setData: function (d) { pokemon = d.pokemon || []; moveData = d.moveData || {}; moveNames = d.moveNames || {}; pveFast = d.pveFast || {}; pveCharged = d.pveCharged || {}; raidCache = {}; raidMax = null; } };
+  module.exports = { CPM: CPM, cpFor: cpFor, productFor: productFor, bestLevel: bestLevel, rankAllIVs: rankAllIVs, rankOfIV: rankOfIV, compareIVs: compareIVs, compareForPokemon: compareForPokemon, rankedListFor: rankedListFor, specimenMatrix: specimenMatrix, resolveStageEntries: resolveStageEntries, COMPARE_LIMIT: COMPARE_LIMIT, buildPveMap: buildPveMap, pveLookup: pveLookup, bestRaidSet: bestRaidSet, computeRaidMax: computeRaidMax, raidBlockHtml: raidBlockHtml, starsInfo: starsInfo, _setData: function (d) { pokemon = d.pokemon || []; moveData = d.moveData || {}; moveNames = d.moveNames || {}; pveFast = d.pveFast || {}; pveCharged = d.pveCharged || {}; rankings = d.rankings || {}; raidCache = {}; raidMax = null; } };
 }

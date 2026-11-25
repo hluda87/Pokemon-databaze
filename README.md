@@ -92,7 +92,9 @@ do mezipaměti a na pozadí se obnovují).
 - **Porovnání jedinců** (hamburger menu ☰ → **Kalkulačky**, kde je
   i samostatná IV kalkulačka s vlastním výběrem Pokémona): pro až deset
   jedinců jednoho druhu spočítá pořadí jejich IV kombinace ve **všech
-  vývojových fázích a všech ligách**. Každý jedinec má nahoře verdikt
+  vývojových fázích a všech ligách** – ale jen tam, kde je daná fáze
+  v lize hodnocena (podle žebříčku PvPoke, stejně jako hvězdičky na
+  kartě); nehodnocená fáze se v dané lize vůbec nevykazuje. Každý jedinec má nahoře verdikt
   se svým nejlepším využitím (fáze a liga, kde jeho IV kombinace dosáhne
   nejvyššího percentilu) a nejlepší jedinec ze všech je označený; pod
   verdikty je celá matice fáze × liga v jedné přehledné tabulce, kde je
