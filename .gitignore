@@ -1,0 +1,10 @@
+# Nikdy necommitovat do veřejného repozitáře
+.env
+.env.*
+*.local
+node_modules/
+.DS_Store
+# Pracovní dokumenty (popisy, podklady) – nepatří do repozitáře
+*.docx
+*.doc
+*.xlsx

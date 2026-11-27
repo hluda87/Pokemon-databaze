@@ -404,8 +404,8 @@ function monImg(p, kind, cls, alt) {
   if (typeof p.dex !== 'number') return '';
   var fb = (kind === 'art' ? ARTWORK_BASE : SPRITE_BASE) + p.dex + '.png';
   var src = pmIconUrl(p) || fb;
-  return '<img' + (cls ? ' class="' + cls + '"' : '') + ' src="' + src + '" data-fb="' + fb +
-    '" alt="' + (alt || '') + '" loading="lazy" onerror="imgErr(this)">';
+  return '<img' + (cls ? ' class="' + esc(cls) + '"' : '') + ' src="' + src + '" data-fb="' + fb +
+    '" alt="' + esc(alt || '') + '" loading="lazy" onerror="imgErr(this)">';
 }
 
 // CPM pro levely 1 až 51 s krokem 0,5 (index i => level 1 + i * 0,5).
@@ -613,6 +613,57 @@ var TYPE_COLORS = {
   steel: '#b7b7ce', fairy: '#d685ad'
 };
 
+// ---------- Validace dat z cizích zdrojů (audit V2) ----------
+// Data se stahují za běhu z větví master cizích repozitářů (PvPoke,
+// PokeAPI, PokeMiners, pogoapi.net), takže jejich obsah nelze považovat
+// za důvěryhodný. Každý záznam se před použitím zkontroluje podle
+// povolených hodnot: neplatné záznamy se zahodí, neplatná pole se
+// vyčistí. Připnutí zdrojů na konkrétní commit se nepoužívá záměrně:
+// data PvPoke se mění s aktualizacemi hry a zmrazení by aplikaci
+// zastaralo, zatímco validace chrání i proti budoucím změnám zdroje,
+// ať už úmyslným, nebo omylem.
+var SAFE_ID = /^[A-Za-z0-9_.-]+$/;
+function isSafeId(s) { return typeof s === 'string' && SAFE_ID.test(s); }
+function isKnownType(t) { return typeof t === 'string' && TYPE_NAMES.hasOwnProperty(t); }
+function isFiniteNum(n) { return typeof n === 'number' && isFinite(n); }
+function sanitizeTypes(types) {
+  return (Array.isArray(types) ? types : []).filter(function (t) { return isKnownType(t) && t !== 'none'; });
+}
+function sanitizeMoveIds(arr) {
+  return (Array.isArray(arr) ? arr : []).filter(function (m) { return isSafeId(m); });
+}
+function sanitizeBaseStats(bs) {
+  if (!bs || typeof bs !== 'object') return null;
+  if (!isFiniteNum(bs.atk) || !isFiniteNum(bs.def) || !isFiniteNum(bs.hp)) return null;
+  return { atk: bs.atk, def: bs.def, hp: bs.hp };
+}
+function sanitizePokemonRecord(p) {
+  if (!p || typeof p !== 'object') return null;
+  if (!isSafeId(p.speciesId)) return null;
+  if (typeof p.speciesName !== 'string' || !p.speciesName) return null;
+  var bs = sanitizeBaseStats(p.baseStats);
+  if (!bs) return null;
+  var rec = { speciesId: p.speciesId, speciesName: p.speciesName, types: sanitizeTypes(p.types), baseStats: bs };
+  if (isFiniteNum(p.dex)) rec.dex = p.dex;
+  if (p.fastMoves) rec.fastMoves = sanitizeMoveIds(p.fastMoves);
+  if (p.chargedMoves) rec.chargedMoves = sanitizeMoveIds(p.chargedMoves);
+  return rec;
+}
+function sanitizeMoveRecord(m) {
+  if (!m || typeof m !== 'object') return null;
+  if (!isSafeId(m.moveId)) return null;
+  var rec = { moveId: m.moveId, name: (typeof m.name === 'string' && m.name) ? m.name : prettyMoveId(m.moveId) };
+  if (isKnownType(m.type)) rec.type = m.type;
+  if (isFiniteNum(m.power)) rec.power = m.power;
+  if (isFiniteNum(m.energy)) rec.energy = m.energy;
+  if (isFiniteNum(m.energyGain)) rec.energyGain = m.energyGain;
+  if (isFiniteNum(m.turns)) rec.turns = m.turns;
+  if (Array.isArray(m.buffs)) rec.buffs = m.buffs.filter(isFiniteNum);
+  if (m.buffTarget === 'self' || m.buffTarget === 'opponent') rec.buffTarget = m.buffTarget;
+  if (isFiniteNum(m.buffApplyChance)) rec.buffApplyChance = m.buffApplyChance;
+  return rec;
+}
+
 function prettyMoveId(id) {
   return id.toLowerCase().split('_').map(function (w) {
     return w.charAt(0).toUpperCase() + w.slice(1);
@@ -620,7 +671,7 @@ function prettyMoveId(id) {
 }
 
 function esc(s) {
-  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+  return String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
 }
 
 // ---------- Stav aplikace ----------
@@ -719,7 +770,12 @@ function groupMap(arr) {
   var map = {};
   if (Array.isArray(arr)) {
     arr.forEach(function (e) {
-      if (e && e.speciesId) map[e.speciesId] = e;
+      if (e && isSafeId(e.speciesId)) {
+        var entry = { speciesId: e.speciesId };
+        if (isSafeId(e.fastMove)) entry.fastMove = e.fastMove;
+        if (e.chargedMoves) entry.chargedMoves = sanitizeMoveIds(e.chargedMoves);
+        map[e.speciesId] = entry;
+      }
     });
   }
   return map;
@@ -729,14 +785,14 @@ function rankingMap(arr) {
   var map = {};
   if (Array.isArray(arr)) {
     arr.forEach(function (e, i) {
-      if (e && e.speciesId) {
+      if (e && isSafeId(e.speciesId)) {
         map[e.speciesId] = {
           rank: i + 1,
-          score: (typeof e.score === 'number' ? e.score : (typeof e.rating === 'number' ? e.rating : null)),
+          score: (isFiniteNum(e.score) ? e.score : (isFiniteNum(e.rating) ? e.rating : null)),
           moveset: (Array.isArray(e.moveset) ? e.moveset : []).filter(function (m) {
-            return m && m !== 'none';
+            return isSafeId(m) && m !== 'none';
           }),
-          scores: (Array.isArray(e.scores) ? e.scores : null)
+          scores: (Array.isArray(e.scores) ? e.scores.filter(isFiniteNum) : null)
         };
       }
     });
@@ -854,7 +910,7 @@ function renderGrid(reset) {
       '<div class="dex">#' + (typeof p.dex === 'number' ? p.dex : '?') + '</div>' +
       '<div class="name">' + esc(p.speciesName) + '</div>' +
       '<div class="types">' + (p.types || []).filter(function (t) { return t !== 'none'; })
-        .map(function (t) { return TYPE_NAMES[t] || t; }).join(' / ') + '</div></div>';
+        .map(function (t) { return esc(TYPE_NAMES[t] || t); }).join(' / ') + '</div></div>';
   });
   grid.insertAdjacentHTML('beforeend', html);
   shownCount += next.length;
@@ -994,13 +1050,18 @@ function baseMoveName(norm) {
 function buildPveMap(arr) {
   var map = {};
   (Array.isArray(arr) ? arr : []).forEach(function (m) {
-    if (!m || !m.name) return;
-    var norm = normalizeMoveName(m.name);
+    if (!m || typeof m.name !== 'string' || !m.name) return;
     var type = String(m.type || '').toLowerCase();
-    if (!map[norm + '|' + type]) map[norm + '|' + type] = m;
-    if (!map[norm]) map[norm] = m;
+    if (type && !TYPE_NAMES.hasOwnProperty(type)) return;
+    var clean = { name: m.name, type: type };
+    if (isFiniteNum(m.power)) clean.power = m.power;
+    if (isFiniteNum(m.energy_delta)) clean.energy_delta = m.energy_delta;
+    if (isFiniteNum(m.duration)) clean.duration = m.duration;
+    var norm = normalizeMoveName(clean.name);
+    if (!map[norm + '|' + type]) map[norm + '|' + type] = clean;
+    if (!map[norm]) map[norm] = clean;
     var base = baseMoveName(norm);
-    if (base !== norm && !map[base]) map[base] = m;
+    if (base !== norm && !map[base]) map[base] = clean;
   });
   return map;
 }
@@ -1145,7 +1206,13 @@ function findSpeciesEntry(apiName, dex) {
 function loadEvolutionStages(dex) {
   if (evoCache[dex]) return evoCache[dex];
   evoCache[dex] = fetchJson('https://pokeapi.co/api/v2/pokemon-species/' + dex + '/')
-    .then(function (sp) { return fetchJson(sp.evolution_chain.url); })
+    .then(function (sp) {
+      var url = sp && sp.evolution_chain && sp.evolution_chain.url;
+      if (typeof url !== 'string' || url.indexOf('https://pokeapi.co/api/v2/evolution-chain/') !== 0) {
+        throw new Error('Neplatná adresa evolučního řetězce');
+      }
+      return fetchJson(url);
+    })
     .then(function (data) {
       var flat = [];
       (function walk(node, depth) {
@@ -1228,7 +1295,7 @@ function showDetail(p) {
   openDetailUI(p);
   var el = document.getElementById('detailBody');
   var img = (typeof p.dex === 'number')
-    ? monImg(p, 'art', 'artwork' + (isShadowMon(p) ? ' shadow-fx' : ''), esc(p.speciesName))
+    ? monImg(p, 'art', 'artwork' + (isShadowMon(p) ? ' shadow-fx' : ''), p.speciesName)
     : '';
   var html = '<div class="detail-head">' + img + '<div><h2 style="margin:0 0 6px">#' +
     (typeof p.dex === 'number' ? p.dex : '?') + ' ' + esc(p.speciesName) + '</h2>' +
@@ -1457,7 +1524,9 @@ function closeDetail(stay) {
   detailFrom = 'search';
 }
 function openFromHash() {
-  var id = decodeURIComponent(location.hash.slice(1)), p = id && pokemon.length ? byId(id) : null;
+  var id;
+  try { id = decodeURIComponent(location.hash.slice(1)); } catch (e) { id = ''; }
+  var p = id && pokemon.length ? byId(id) : null;
   if (p) showDetail(p); else closeDetail();
 }
 
@@ -1484,7 +1553,7 @@ function refreshFavs() {
   }
 }
 function cardHtml(p) {
-  var types = (p.types || []).filter(function (t) { return t !== 'none'; }).map(function (t) { return TYPE_NAMES[t] || t; }).join(' / ');
+  var types = (p.types || []).filter(function (t) { return t !== 'none'; }).map(function (t) { return esc(TYPE_NAMES[t] || t); }).join(' / ');
   return '<div class="poke-card" data-id="' + esc(p.speciesId) + '">' + favStar(p.speciesId) +
     monImg(p, 'sprite', isShadowMon(p) ? 'shadow-fx' : '', '') +
     '<div class="dex">#' + (typeof p.dex === 'number' ? p.dex : '?') + '</div><div class="name">' + esc(p.speciesName) +
@@ -1823,6 +1892,15 @@ function initCalcViews() {
   });
 }
 
+// Motiv vzhledu z localStorage – jen povolené hodnoty (audit N3).
+// Dřív to dělal inline skript v index.html, který hodnotu nekontroloval.
+var THEME_VALUES = { '': true, dark: true, light: true };
+function applySavedTheme() {
+  var t = null;
+  try { t = localStorage.getItem(THEME_KEY); } catch (e) {}
+  if (t && THEME_VALUES[t]) document.documentElement.dataset.theme = t;
+}
+
 function initUi() {
   var th = null; try { th = localStorage.getItem(THEME_KEY); } catch (e) {}
   var ICON = { '': '🌓', dark: '🌙', light: '☀️' };
@@ -1871,6 +1949,7 @@ function initUi() {
 }
 
 function init() {
+  applySavedTheme();
   initUi();
   var status = document.getElementById('status');
   // Žebříčky (včetně nejlepších útoků) jsou nepovinné: když se některý
@@ -1894,11 +1973,12 @@ function init() {
     fetchJson(PVPOKE_BASE + 'groups/master.json')
   ].concat(rankingLoads).concat(pveLoads));
   core.then(function (data) {
-    pokemon = data[0];
+    pokemon = (Array.isArray(data[0]) ? data[0] : []).map(sanitizePokemonRecord).filter(function (r) { return r !== null; });
     (Array.isArray(data[1]) ? data[1] : []).forEach(function (m) {
-      if (m && m.moveId) {
-        moveNames[m.moveId] = m.name || prettyMoveId(m.moveId);
-        moveData[m.moveId] = m;
+      var clean = sanitizeMoveRecord(m);
+      if (clean) {
+        moveNames[clean.moveId] = clean.name;
+        moveData[clean.moveId] = clean;
       }
     });
     groups.great = groupMap(data[2]);
@@ -1918,7 +1998,8 @@ function init() {
     fillNames();
     if (location.hash) openFromHash();
   }).catch(function (err) {
-    status.textContent = 'Nepodařilo se načíst data. Zkontroluj připojení a obnov stránku. (' + err.message + ')';
+    status.textContent = 'Nepodařilo se načíst data. Zkontroluj připojení a obnov stránku.';
+    if (typeof console !== 'undefined' && console.error) console.error('Načítání dat selhalo:', err);
     status.classList.add('error');
   });
 }

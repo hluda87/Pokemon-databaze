@@ -2,6 +2,7 @@
 <html lang="cs">
 <head>
 <meta charset="UTF-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' https://raw.githubusercontent.com; connect-src 'self' https://raw.githubusercontent.com https://pogoapi.net https://pokeapi.co; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; object-src 'none'; base-uri 'self'">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pokémon GO databáze</title>
 <meta name="theme-color" content="#1f2430">
@@ -9,7 +10,6 @@
 <link rel="icon" type="image/png" sizes="512x512" href="icon-512.png">
 <link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
 <link rel="apple-touch-icon" href="icon-192.png">
-<script>try{var t=localStorage.getItem('pokemon-go-db-theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
 <style>
 :root{--bg:#f4f6fb;--card:#fff;--text:#1f2430;--muted:#667085;--accent:#e3350d;--accent2:#2a75bb;--border:#e2e6ef;--soft:#f8f9fc;--soft2:#eef4fb;--track:#edf0f5;--bestbg:#eaf7ee;}
 @media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#12151c;--card:#1b2029;--text:#e8ebf2;--muted:#9aa4b8;--border:#2c3342;--soft:#222937;--soft2:#26324a;--track:#2c3342;--bestbg:#17321f;color-scheme:dark;}}
