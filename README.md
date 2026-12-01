@@ -181,7 +181,7 @@ adresy — pak soubory naservíruj třeba příkazem `python3 -m http.server`).
 
 ---
 
-README naposledy aktualizováno 17. 11. 2026. Aktualizace probíhá
+README naposledy aktualizováno 1. 12. 2026. Aktualizace probíhá
 automaticky jednou měsíčně: přepočítají se počty druhů a pokrytí obrázků
 z aktuálních dat PvPoke a PokeMiners (včetně případné obnovy mapování
 `PM_ICON` v `app.js`) a popisy funkcí se srovnají se skutečným stavem
